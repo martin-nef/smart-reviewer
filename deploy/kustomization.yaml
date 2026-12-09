@@ -3,7 +3,6 @@ kind: Kustomization
 namespace: smart-reviewer
 
 resources:
-  - namespace.yaml
   - secrets.yaml
   - deployment-mongo.yaml
   - deployment-fe.yaml
