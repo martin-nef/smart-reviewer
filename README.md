@@ -20,3 +20,12 @@ Run make - it'll install deps, spin up mongodb, and start both the frontend and 
 ```sh
 make
 ```
+
+## Publishing images
+
+On main, changes under `fe/` or `be/` publish that component for amd64 and
+arm64. Editing the publish workflow builds both. Each package
+(`ghcr.io/martin-nef/smart-reviewer-fe` and `ghcr.io/martin-nef/smart-reviewer-be`)
+gets a full commit SHA tag. Only a current main build updates `:latest`.
+The `build` label on a pull request publishes SHA tags only.
+The workflow no longer commits to main.
