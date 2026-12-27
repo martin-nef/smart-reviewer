@@ -30,7 +30,10 @@ gets a full commit SHA tag. Only a current main build updates `:latest`.
 The `build` label on a pull request publishes SHA tags only.
 The workflow no longer commits to main.
 
-Publishing does not deploy yet. The manifests in `deploy/` and
-`docker-compose.yml` still use the old `ghcr.io/martin-nef/smart-reviewer`
-images, which get no new builds. New code does not reach the running app or
-`docker-compose up` until a follow-up change switches them to the new packages.
+Flux deploys each component with `:latest` and `imagePullPolicy: Always`.
+When the package digest changes, nefcloud's image-rollout service restarts
+only the matching Deployment. Kubernetes waits for the new pod to serve
+`/` (frontend) or `/up` (backend) before retiring the old pod.
+To roll back, pin the affected image to a known good SHA tag in
+`deploy/deployment-fe.yaml` or `deploy/deployment-be.yaml`. Restore
+`:latest` to resume automatic rollouts.

@@ -1,12 +1,12 @@
 services:
   fe:
-    image: ghcr.io/martin-nef/smart-reviewer:latest-fe
+    image: ghcr.io/martin-nef/smart-reviewer-fe:latest
     environment:
       API_URL: "http://127.0.0.1:3000"
     ports:
       - "127.0.0.1:80:80"
   be:
-    image: ghcr.io/martin-nef/smart-reviewer:latest-be
+    image: ghcr.io/martin-nef/smart-reviewer-be:latest
     env_file:
       - path: be/.env
         required: false
