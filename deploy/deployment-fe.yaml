@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: fe
-          image: ghcr.io/martin-nef/smart-reviewer:1d860e5144268d33dc42695dfeff9d79ab48a9c7-fe
+          image: ghcr.io/martin-nef/smart-reviewer:f003173bbedfdd7be648321649bc86e00cfd4ce1-fe
           ports:
             - containerPort: 80
           securityContext:
