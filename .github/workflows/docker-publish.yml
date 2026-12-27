@@ -6,15 +6,8 @@ on:
   pull_request:
     types: [ labeled ]
 
-# Deploy sequentially: queue runs on the same branch and never cancel an
-# in-progress build/bump, so every commit gets built and deployed in order.
-concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  # Work out which containers this push (or labeled PR) touched. Only those are
-  # built and re-pinned; the others keep their currently deployed image.
+  # A workflow change also seeds both packages on the first main build.
   changes:
     if: >
       github.event_name == 'push' || (github.event_name == 'pull_request' &&
@@ -48,12 +41,27 @@ jobs:
       contents: read
       packages: write
 
+    # Separate queues keep a frontend build from displacing a pending backend build.
+    concurrency:
+      group: publish-${{ matrix.container }}-${{ github.ref }}
+      cancel-in-progress: false
     strategy:
       fail-fast: true
       matrix:
         container: ${{ fromJSON(needs.changes.outputs.containers) }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check whether this is still the current build on main
+        if: github.event_name == 'push'
+        id: current
+        env:
+          COMPONENT: ${{ matrix.container }}
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          if git diff --quiet HEAD FETCH_HEAD -- "$COMPONENT" .github/workflows/docker-publish.yml; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -77,50 +85,11 @@ jobs:
           context: ./${{ matrix.container }}
           platforms: linux/amd64,linux/arm64
           push: true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
           tags: |
-            ghcr.io/${{ github.repository }}:${{ github.sha }}-${{matrix.container}}
-            ${{ github.event_name == 'push' && format('ghcr.io/{0}:latest-{1}', github.repository, matrix.container) || '' }}
+            ghcr.io/${{ github.repository }}-${{ matrix.container }}:${{ github.sha }}
+            ${{ steps.current.outputs.publish == 'true' && format('ghcr.io/{0}-{1}:latest', github.repository, matrix.container) || '' }}
           cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache-${{ matrix.container }}
           cache-to: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache-${{ matrix.container }},mode=max,image-manifest=true,oci-mediatypes=true
-
-  # Trunk deploy: pin the deploy manifests of the containers just built to this
-  # SHA and commit back to main. Flux's GitRepository (1m poll) picks up the
-  # commit and rolls the Deployments. The GITHUB_TOKEN push does not retrigger
-  # workflows, and "[skip ci]" guards against any future loop.
-  bump-manifests:
-    needs: [ changes, build-and-push ]
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/create-github-app-token@v3
-        id: app-token
-        with:
-          app-id: ${{ secrets.MARTIN_NEF_CI_APP_ID }}
-          private-key: ${{ secrets.MARTIN_NEF_CI_APP_PRIVATE_KEY }}
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-          token: ${{ steps.app-token.outputs.token }}
-
-      - name: Pin built images to ${{ github.sha }}
-        env:
-          CONTAINERS: ${{ needs.changes.outputs.containers }}
-        run: |
-          repo="ghcr.io/${{ github.repository }}"
-          for container in $(jq -r '.[]' <<< "$CONTAINERS"); do
-            sed -i -E "s#(image: ${repo}):.*-${container}\$#\1:${{ github.sha }}-${container}#" "deploy/deployment-${container}.yaml"
-          done
-
-      - name: Commit and push
-        run: |
-          if git diff --quiet -- deploy; then
-            echo "Manifests already pinned to ${{ github.sha }}; nothing to do."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deploy/deployment-be.yaml deploy/deployment-fe.yaml
-          git commit -m "chore: deploy ${{ github.sha }} [skip ci]"
-          git push origin main
