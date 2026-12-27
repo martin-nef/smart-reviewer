@@ -23,9 +23,13 @@ spec:
           type: RuntimeDefault
       containers:
         - name: fe
-          image: ghcr.io/martin-nef/smart-reviewer:f003173bbedfdd7be648321649bc86e00cfd4ce1-fe
+          image: ghcr.io/martin-nef/smart-reviewer-fe:latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 80
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+            periodSeconds: 5
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
